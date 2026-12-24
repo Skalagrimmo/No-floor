@@ -69,24 +69,42 @@ class ThermalGovernorUnitTest {
     }
 
     @Test
-    fun testPowerProfileOverrides() {
+    fun testPowerProfilesRespectThermalCapAndRecover() {
         val governor = ThermalGovernor()
         governor.updateTier(ThermalTier.CRITICAL)
+        for (profile in PowerProfile.values()) {
+            governor.setPowerProfile(profile)
+            assertEquals(24, governor.getTargetFps())
+        }
 
-        // Force Performance profile overrides thermal tier to 60 FPS
+        governor.updateTier(ThermalTier.MODERATE)
         governor.setPowerProfile(PowerProfile.PERFORMANCE)
-        assertEquals(60, governor.getTargetFps())
-
-        // Force Balanced profile sets 45 FPS
+        assertEquals(40, governor.getTargetFps())
         governor.setPowerProfile(PowerProfile.BALANCED)
-        assertEquals(45, governor.getTargetFps())
-
-        // Force Battery Saver sets 30 FPS
+        assertEquals(40, governor.getTargetFps())
         governor.setPowerProfile(PowerProfile.BATTERY_SAVER)
         assertEquals(30, governor.getTargetFps())
 
-        // Back to Auto follows thermal tier
-        governor.setPowerProfile(PowerProfile.AUTO)
-        assertEquals(24, governor.getTargetFps())
+        governor.updateTier(ThermalTier.NORMAL)
+        governor.setPowerProfile(PowerProfile.PERFORMANCE)
+        assertEquals(60, governor.getTargetFps())
+        governor.setPowerProfile(PowerProfile.BALANCED)
+        assertEquals(45, governor.getTargetFps())
+        governor.setPowerProfile(PowerProfile.BATTERY_SAVER)
+        assertEquals(30, governor.getTargetFps())
+        governor.unregisterListeners()
+    }
+
+    @Test
+    fun testFrameCadenceIsNotCountedAsAdditionalCpuRenderWork() {
+        val governor = ThermalGovernor()
+        val budget = governor.frameBudgetManager
+        budget.beginFrame(30)
+        budget.recordFrameTime(5f)
+        governor.onFrameRendered(4)
+        assertEquals(5f, budget.currentBudgetState.lastFrameTimeMs, 0.001f)
+        assertEquals(5f, budget.currentBudgetState.averageFrameTimeMs, 0.001f)
+        assertEquals(5f, governor.telemetry.value.renderCpuTimeMs, 0.001f)
+        governor.unregisterListeners()
     }
 }

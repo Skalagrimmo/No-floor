@@ -98,8 +98,17 @@ class FrameBudgetManager(
     /**
      * Marks the beginning of a new rendering frame and configures current target FPS.
      */
+    @Synchronized
     fun beginFrame(targetFps: Int = 60): FrameBudgetState {
-        currentTargetFps = targetFps.coerceIn(15, 60)
+        val newTarget = targetFps.coerceIn(15, 60)
+        if (newTarget != currentTargetFps) {
+            currentTargetFps = newTarget
+            val previous = _state.value
+            _state.value = evaluateCurrentState(
+                previous.temperatureCelsius, previous.tier,
+                previous.lastFrameTimeMs, previous.averageFrameTimeMs
+            )
+        }
         frameStartNs = System.nanoTime()
         return _state.value
     }
@@ -107,6 +116,7 @@ class FrameBudgetManager(
     /**
      * Completes frame measurement and computes updated budget metrics and pass enablement.
      */
+    @Synchronized
     fun endFrame(drawCalls: Int = 0): FrameBudgetState {
         val now = System.nanoTime()
         val durationNs = if (frameStartNs > 0L) (now - frameStartNs) else 16_666_667L
@@ -119,7 +129,9 @@ class FrameBudgetManager(
     /**
      * Records a frame duration (useful for both runtime and test fixtures).
      */
+    @Synchronized
     fun recordFrameTime(durationMs: Float) {
+        if (!durationMs.isFinite() || durationMs <= 0f) return
         recentFrameTimes[frameIndex] = durationMs
         frameIndex = (frameIndex + 1) % FRAME_WINDOW_SIZE
         if (frameSamplesCount < FRAME_WINDOW_SIZE) frameSamplesCount++
@@ -140,6 +152,7 @@ class FrameBudgetManager(
         return sum / count
     }
 
+    @Synchronized
     private fun onThermalUpdate(tier: ThermalTier, tempC: Float) {
         val avgTimeMs = calculateAverageFrameTime()
         val lastTimeMs = _state.value.lastFrameTimeMs

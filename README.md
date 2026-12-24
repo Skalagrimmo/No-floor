@@ -21,7 +21,7 @@ Release signing retains the existing environment-based configuration (`KEYSTORE_
 
 ## Existing tests
 
-The current source tree contains 50 JVM test methods spanning:
+The source tree contains JVM tests spanning:
 - thermal monitoring, FPS governor and frame budget;
 - geometry batching, culling, shader/VAO/VBO/shadow systems;
 - guard AI, vector math and voxel generation;
@@ -39,3 +39,11 @@ CI verifies compilation and JVM tests. These are not a substitute for an actual 
 6. Note renderer/GLES capability, Android version and device name. Check background/resume and relaunch.
 
 Battery temperature is a reported Android battery sensor value, not a direct GPU/SoC junction temperature. The engine's thermal policy and optional rendering passes are to be validated on-device before reuse in other projects.
+
+## Thermal stabilization
+
+- Android platform status and battery-derived status are tracked independently; the stricter tier wins.
+- Cooling hysteresis is 1°C on battery-derived thresholds; heating escalation is immediate.
+- All power profiles respect the current thermal FPS ceiling. The cooler 60 FPS continuous mode remains device-refresh dependent.
+- Frame-budget samples measure CPU-side rendering work, not GPU time or intentional frame pacing delays. The renderer records one sample per frame; FPS measures actual cadence separately.
+- Tests exercise source disagreement, cooling hysteresis, rejected invalid samples, profile ceilings and frame-budget accounting.

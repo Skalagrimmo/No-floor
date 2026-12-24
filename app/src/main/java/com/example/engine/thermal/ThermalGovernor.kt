@@ -19,14 +19,15 @@ enum class ThermalTier(val displayName: String, val baseTargetFps: Int, val desc
 
 enum class PowerProfile(val displayName: String) {
     AUTO("Auto Thermal"),
-    PERFORMANCE("Performance (60 FPS)"),
-    BALANCED("Balanced (45 FPS)"),
-    BATTERY_SAVER("Cool & Efficient (30 FPS)")
+    PERFORMANCE("Performance (up to 60 FPS)"),
+    BALANCED("Balanced (up to 45 FPS)"),
+    BATTERY_SAVER("Cool & Efficient (up to 30 FPS)")
 }
 
 data class ThermalTelemetry(
     val currentFps: Float = 60f,
     val frameTimeMs: Float = 16.6f,
+    val renderCpuTimeMs: Float = 16.6f,
     val targetFps: Int = 60,
     val tier: ThermalTier = ThermalTier.NORMAL,
     val batteryTempC: Float = 32.0f,
@@ -78,7 +79,6 @@ class ThermalGovernor(
     }
 
     fun unregisterListeners() {
-        thermalMonitor.unregister()
         frameRateGovernor.release()
     }
 
@@ -128,7 +128,8 @@ class ThermalGovernor(
         }
 
         frameRateGovernor.onFrameRendered()
-        frameBudgetManager.recordFrameTime(lastFrameTimeMs)
+        // GameRenderer.endFrame() already records CPU render work once. Frame-to-frame
+        // cadence includes deliberate pacing delay and is not a second render-cost sample.
         updateTelemetryState()
     }
 
@@ -142,6 +143,7 @@ class ThermalGovernor(
         _telemetry.value = ThermalTelemetry(
             currentFps = frameRateGovernor.telemetry.value.currentFps,
             frameTimeMs = lastFrameTimeMs,
+            renderCpuTimeMs = budget.lastFrameTimeMs,
             targetFps = getTargetFps(),
             tier = thermalMonitor.tier.value,
             batteryTempC = thermalMonitor.temperatureCelsius.value,

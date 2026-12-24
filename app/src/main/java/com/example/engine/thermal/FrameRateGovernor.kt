@@ -5,6 +5,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.lang.ref.WeakReference
 
 data class GovernorTelemetry(
@@ -21,7 +22,7 @@ data class GovernorTelemetry(
  * Dynamically adjusts the GLSurfaceView render mode (RENDERMODE_CONTINUOUSLY vs RENDERMODE_WHEN_DIRTY)
  * or requestRender() frequency based on the temperature data provided by ThermalMonitor.
  *
- * Prevents device overheating and eliminates CPU/GPU bus contention on ARM Mali-400 hardware.
+ * Limits render frequency under heat or power constraints; actual hardware temperature depends on the device.
  */
 class FrameRateGovernor(
     val thermalMonitor: ThermalMonitor,
@@ -32,12 +33,13 @@ class FrameRateGovernor(
     private val _telemetry = MutableStateFlow(GovernorTelemetry())
     val telemetry: StateFlow<GovernorTelemetry> = _telemetry.asStateFlow()
 
-    private var profile: PowerProfile = PowerProfile.AUTO
+    @Volatile private var profile: PowerProfile = PowerProfile.AUTO
     private var tickerJob: Job? = null
+    private var tickerFps = 0
 
     private var frameCount = 0
     private var lastFpsTimestampNs: Long = System.nanoTime()
-    private var calculatedFps: Float = 60f
+    @Volatile private var calculatedFps: Float = 60f
 
     private val thermalListener: (ThermalTier, Float) -> Unit = { tier, tempC ->
         onThermalStateChanged(tier, tempC)
@@ -64,12 +66,14 @@ class FrameRateGovernor(
     }
 
     fun getTargetFps(): Int {
-        return when (profile) {
+        val requested = when (profile) {
             PowerProfile.PERFORMANCE -> 60
             PowerProfile.BALANCED -> 45
             PowerProfile.BATTERY_SAVER -> 30
-            PowerProfile.AUTO -> thermalMonitor.tier.value.baseTargetFps
+            PowerProfile.AUTO -> 60
         }
+        // Profiles select a ceiling, never permission to bypass the current thermal cap.
+        return minOf(requested, thermalMonitor.tier.value.baseTargetFps)
     }
 
     private fun onThermalStateChanged(tier: ThermalTier, tempC: Float) {
@@ -102,7 +106,7 @@ class FrameRateGovernor(
         } else {
             // When warm or throttled, switch to on-demand dirty rendering driven by timed requestRender()
             view?.renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
-            startTicker(targetFps)
+            if (view == null) stopTicker() else startTicker(targetFps)
             _telemetry.value = GovernorTelemetry(
                 currentFps = calculatedFps,
                 targetFps = targetFps,
@@ -116,7 +120,9 @@ class FrameRateGovernor(
     }
 
     private fun startTicker(fps: Int) {
-        tickerJob?.cancel()
+        if (tickerFps == fps && tickerJob?.isActive == true) return
+        stopTicker()
+        tickerFps = fps
         val intervalMs = (1000L / fps.coerceIn(15, 60))
 
         tickerJob = scope.launch {
@@ -130,6 +136,7 @@ class FrameRateGovernor(
     private fun stopTicker() {
         tickerJob?.cancel()
         tickerJob = null
+        tickerFps = 0
     }
 
     /**
@@ -144,8 +151,7 @@ class FrameRateGovernor(
             frameCount = 0
             lastFpsTimestampNs = now
 
-            val current = _telemetry.value
-            _telemetry.value = current.copy(currentFps = calculatedFps)
+            _telemetry.update { it.copy(currentFps = calculatedFps) }
         }
     }
 

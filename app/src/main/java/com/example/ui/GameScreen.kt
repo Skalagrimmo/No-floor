@@ -606,14 +606,14 @@ fun ThermalOptimizerDialog(
         modifier = Modifier.width(320.dp).padding(16.dp).testTag("thermal_optimizer_dialog")
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("MALI-400 THERMAL GOVERNOR", color = NeonCyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("THERMAL GOVERNOR", color = NeonCyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Text("Hardware-aware energy regulation", color = DimText, fontSize = 11.sp)
 
             Spacer(modifier = Modifier.height(12.dp))
 
             Text("Current FPS: ${telemetry.currentFps.toInt()} (Target: ${telemetry.targetFps})", color = PureWhite, fontSize = 12.sp)
-            Text("Frame Time: ${telemetry.frameTimeMs} ms (Budget: ${(1000f / telemetry.targetFps.coerceAtLeast(15)).toInt()} ms)", color = PureWhite, fontSize = 12.sp)
-            Text("Battery/SoC Temp: ${telemetry.batteryTempC}°C", color = PureWhite, fontSize = 12.sp)
+            Text("CPU render: ${"%.1f".format(telemetry.renderCpuTimeMs)} ms (Budget: ${(1000f / telemetry.targetFps.coerceAtLeast(15)).toInt()} ms)", color = PureWhite, fontSize = 12.sp)
+            Text("Battery Temp: ${telemetry.batteryTempC}°C", color = PureWhite, fontSize = 12.sp)
             Text("Thermal Status: ${telemetry.tier.displayName} (${telemetry.tier.description})", color = NeonAmber, fontSize = 12.sp)
             Text("GPU Draw Calls: ${telemetry.drawCalls} calls", color = PureWhite, fontSize = 12.sp)
 

@@ -1,6 +1,7 @@
 package com.example
 
 import android.opengl.GLSurfaceView
+import android.os.PowerManager
 import com.example.engine.thermal.FrameRateGovernor
 import com.example.engine.thermal.PowerProfile
 import com.example.engine.thermal.ThermalMonitor
@@ -111,5 +112,51 @@ class FrameRateGovernorUnitTest {
         assertEquals(GLSurfaceView.RENDERMODE_WHEN_DIRTY, governor.telemetry.value.renderMode)
 
         governor.release()
+    }
+    @Test
+    fun testThermalSourcesCannotClearEachOther() {
+        val monitor = ThermalMonitor()
+        monitor.onPlatformStatusChanged(PowerManager.THERMAL_STATUS_SEVERE)
+        monitor.onBatteryTempChanged(32.0f)
+        assertEquals(ThermalTier.SEVERE, monitor.tier.value)
+
+        monitor.onBatteryTempChanged(47.0f)
+        assertEquals(ThermalTier.CRITICAL, monitor.tier.value)
+        monitor.onPlatformStatusChanged(PowerManager.THERMAL_STATUS_NONE)
+        assertEquals(ThermalTier.CRITICAL, monitor.tier.value)
+
+        monitor.onBatteryTempChanged(34.0f)
+        assertEquals(ThermalTier.NORMAL, monitor.tier.value)
+        assertEquals(34.0f, monitor.temperatureCelsius.value, 0.001f)
+    }
+
+    @Test
+    fun testBatteryCoolingHysteresis() {
+        val monitor = ThermalMonitor()
+        monitor.onBatteryTempChanged(40.0f)
+        assertEquals(ThermalTier.MODERATE, monitor.tier.value)
+        monitor.onBatteryTempChanged(39.7f)
+        assertEquals(ThermalTier.MODERATE, monitor.tier.value)
+        monitor.onBatteryTempChanged(39.0f)
+        assertEquals(ThermalTier.LIGHT, monitor.tier.value)
+        monitor.onBatteryTempChanged(36.5f)
+        assertEquals(ThermalTier.LIGHT, monitor.tier.value)
+        monitor.onBatteryTempChanged(36.0f)
+        assertEquals(ThermalTier.NORMAL, monitor.tier.value)
+        monitor.onBatteryTempChanged(47.0f)
+        assertEquals(ThermalTier.CRITICAL, monitor.tier.value)
+        monitor.onBatteryTempChanged(35.0f)
+        assertEquals(ThermalTier.NORMAL, monitor.tier.value)
+    }
+
+    @Test
+    fun testInvalidBatteryAndUnknownPlatformSamplesDoNotClearHeat() {
+        val monitor = ThermalMonitor()
+        monitor.onPlatformStatusChanged(PowerManager.THERMAL_STATUS_SEVERE)
+        monitor.onPlatformStatusChanged(-1)
+        monitor.onBatteryTempChanged(Float.NaN)
+        monitor.onBatteryTempChanged(-1f)
+        assertEquals(ThermalTier.SEVERE, monitor.tier.value)
+        assertEquals(32f, monitor.temperatureCelsius.value, 0.001f)
     }
 }

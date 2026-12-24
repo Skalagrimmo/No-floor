@@ -156,4 +156,18 @@ class FrameBudgetManagerUnitTest {
         assertEquals(TextureDetailLevel.FULL, manager.getTextureDetail())
         assertTrue(manager.isPassEnabled(ShaderPass.POST_PROCESSING_QUAD))
     }
+    @Test
+    fun testTargetBudgetUpdatesBeforeNextFrameAndIgnoresInvalidSample() {
+        val manager = FrameBudgetManager()
+        manager.recordFrameTime(25f)
+        assertTrue(manager.currentBudgetState.isBudgetOverrun)
+
+        val newState = manager.beginFrame(30)
+        assertEquals(30, newState.targetFps)
+        assertEquals(1000f / 30f, newState.targetBudgetMs, 0.001f)
+        assertFalse(newState.isBudgetOverrun)
+        manager.recordFrameTime(Float.NaN)
+        manager.recordFrameTime(-1f)
+        assertEquals(25f, manager.currentBudgetState.averageFrameTimeMs, 0.001f)
+    }
 }
